@@ -1,10 +1,11 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useSiteConfig } from '@/hooks/useSiteConfig';
 import { resolveBrandLogoDisplayUrl } from '@/lib/seoConfig';
+import { isHeroPastNavbarBoundary, resolveNavbarAppearanceMode } from '@/lib/navbarScroll';
 import { motion, AnimatePresence } from 'framer-motion';
 
 export default function FloatingNavbar() {
@@ -12,6 +13,8 @@ export default function FloatingNavbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [logoError, setLogoError] = useState(false);
   const [activeSection, setActiveSection] = useState<string>('');
+  const [hasMounted, setHasMounted] = useState(false);
+  const headerRef = useRef<HTMLElement | null>(null);
   const pathname = usePathname();
   const { config } = useSiteConfig();
 
@@ -25,7 +28,13 @@ export default function FloatingNavbar() {
   const contactPhoneHref = `https://wa.me/${contactPhone.replace(/[^\d]/g, '')}?text=${encodeURIComponent("Hi Indira, I'd like to enquire about a photography session.")}`;
 
   const isHome = pathname === '/';
-  const isDarkTop = isHome && !scrolled && !mobileMenuOpen;
+  const appearanceMode = resolveNavbarAppearanceMode({
+    isHome,
+    scrolled,
+    mobileMenuOpen,
+  });
+  const isDarkTop = appearanceMode === 'hero-transparent';
+  const transitionClass = hasMounted ? 'transition-all duration-300' : 'transition-none';
 
   const navLinks = [
     { href: '/', label: 'Home', sectionId: '' },
@@ -37,21 +46,88 @@ export default function FloatingNavbar() {
   ];
 
   useEffect(() => {
-    let ticking = false;
-    const handleScroll = () => {
-      if (!ticking) {
-        window.requestAnimationFrame(() => {
-          const isScrolled = window.scrollY > 20;
-          setScrolled((prev) => (prev !== isScrolled ? isScrolled : prev));
-          ticking = false;
-        });
-        ticking = true;
-      }
+    setHasMounted(true);
+
+    if (!isHome) {
+      let ticking = false;
+      const handleScroll = () => {
+        if (!ticking) {
+          window.requestAnimationFrame(() => {
+            const isScrolled = window.scrollY > 20;
+            setScrolled((prev) => (prev !== isScrolled ? isScrolled : prev));
+            ticking = false;
+          });
+          ticking = true;
+        }
+      };
+      handleScroll();
+      window.addEventListener('scroll', handleScroll, { passive: true });
+      return () => window.removeEventListener('scroll', handleScroll);
+    }
+
+    let observer: IntersectionObserver | null = null;
+    let mutationObserver: MutationObserver | null = null;
+    let cleanupFallbackScroll: (() => void) | null = null;
+
+    const getNavbarOffset = () => {
+      const measured = headerRef.current?.getBoundingClientRect().height || 88;
+      return Math.min(Math.max(Math.round(measured), 64), 96);
     };
-    handleScroll();
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
+
+    const setupHeroObserver = (heroEl: Element) => {
+      const navbarOffset = getNavbarOffset();
+
+      const syncFromRect = () => {
+        const past = isHeroPastNavbarBoundary(heroEl.getBoundingClientRect(), navbarOffset);
+        setScrolled((prev) => (prev !== past ? past : prev));
+      };
+
+      syncFromRect();
+
+      if (typeof IntersectionObserver !== 'undefined') {
+        observer = new IntersectionObserver(
+          ([entry]) => {
+            if (!entry) return;
+            const past = !entry.isIntersecting && entry.boundingClientRect.top < 0;
+            setScrolled((prev) => (prev !== past ? past : prev));
+          },
+          {
+            root: null,
+            rootMargin: `-${navbarOffset}px 0px 0px 0px`,
+            threshold: 0,
+          }
+        );
+        observer.observe(heroEl);
+      }
+
+      window.addEventListener('resize', syncFromRect, { passive: true });
+      cleanupFallbackScroll = () => window.removeEventListener('resize', syncFromRect);
+    };
+
+    const existingHero = document.querySelector('main > section');
+    if (existingHero) {
+      setupHeroObserver(existingHero);
+    } else {
+      setScrolled(false);
+      if (typeof MutationObserver !== 'undefined') {
+        mutationObserver = new MutationObserver(() => {
+          const heroEl = document.querySelector('main > section');
+          if (heroEl) {
+            mutationObserver?.disconnect();
+            mutationObserver = null;
+            setupHeroObserver(heroEl);
+          }
+        });
+        mutationObserver.observe(document.body, { childList: true, subtree: true });
+      }
+    }
+
+    return () => {
+      observer?.disconnect();
+      mutationObserver?.disconnect();
+      cleanupFallbackScroll?.();
+    };
+  }, [isHome]);
 
   // Section spy for homepage active states
   useEffect(() => {
@@ -138,13 +214,14 @@ export default function FloatingNavbar() {
   return (
     <>
       <header
-        className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
-          mobileMenuOpen
+        ref={headerRef}
+        className={`fixed top-0 left-0 right-0 z-50 ${transitionClass} ${
+          appearanceMode === 'mobile-menu'
             ? 'bg-[#1C1817] py-4 border-b border-white/10'
-            : scrolled
+            : appearanceMode === 'solid-scrolled'
             ? 'py-3.5 bg-[#FAF6F3]/95 backdrop-blur-md border-b border-[#E7DDD2]/80 shadow-[0_4px_20px_rgba(0,0,0,0.03)]'
-            : isDarkTop
-            ? 'py-5 sm:py-6 md:py-8 bg-gradient-to-b from-[#151211]/90 via-[#151211]/40 to-transparent'
+            : appearanceMode === 'hero-transparent'
+            ? 'py-5 sm:py-6 md:py-8 bg-transparent'
             : 'py-5 sm:py-6 md:py-8 bg-[#FAF6F3]/80 backdrop-blur-md border-b border-[#E7DDD2]/40'
         }`}
       >
@@ -173,10 +250,14 @@ export default function FloatingNavbar() {
                     alt={brand?.logo?.alt || 'Indira Thakur Photography Logo'}
                     onError={() => setLogoError(true)}
                     loading="eager"
-                    className={`w-auto object-contain transition-all duration-300 ${
+                    className={`w-auto object-contain ${transitionClass} ${
                       scrolled
                         ? 'h-7 sm:h-8 md:h-9 max-h-9 max-w-[160px] sm:max-w-[200px]'
                         : 'h-8 sm:h-10 md:h-12 lg:h-14 max-h-14 max-w-[200px] sm:max-w-[260px] md:max-w-[320px]'
+                    } ${
+                      isDarkTop || mobileMenuOpen
+                        ? '[filter:drop-shadow(0_0_1px_rgba(255,255,255,0.95))_drop-shadow(0_0_3px_rgba(255,255,255,0.75))_drop-shadow(0_0_8px_rgba(255,255,255,0.35))]'
+                        : ''
                     }`}
                   />
                 </div>
@@ -209,11 +290,11 @@ export default function FloatingNavbar() {
                     key={link.href}
                     href={link.href}
                     onClick={(e) => handleNavClick(e, link)}
-                    className={`relative font-sans text-[10px] lg:text-[11px] uppercase tracking-[0.2em] transition-all duration-300 py-2 whitespace-nowrap group ${
+                    className={`relative font-sans text-[10px] lg:text-[11px] uppercase tracking-[0.2em] ${transitionClass} py-2 whitespace-nowrap group ${
                       isDarkTop
                         ? active
-                          ? 'text-white font-medium'
-                          : 'text-white/80 hover:text-white'
+                          ? 'text-white font-medium drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]'
+                          : 'text-white/90 hover:text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.8)]'
                         : active
                         ? 'text-[#2B2625] font-medium'
                         : 'text-[#7C706D] hover:text-[#2B2625]'
@@ -236,7 +317,7 @@ export default function FloatingNavbar() {
                 href={contactPhoneHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className={`desktop-cta hidden md:inline-flex items-center justify-center px-5 py-2.5 lg:px-7 lg:py-3 font-sans text-[10px] lg:text-[11px] uppercase tracking-[0.22em] transition-all duration-300 shadow-sm ${
+                className={`desktop-cta hidden md:inline-flex items-center justify-center px-5 py-2.5 lg:px-7 lg:py-3 font-sans text-[10px] lg:text-[11px] uppercase tracking-[0.22em] ${transitionClass} shadow-sm ${
                   isDarkTop
                     ? 'bg-white text-[#2B2625] hover:bg-[#FAF6F3] font-medium'
                     : 'bg-[#2B2625] text-white hover:bg-[#3D3534] font-medium'
@@ -248,8 +329,10 @@ export default function FloatingNavbar() {
               {/* Hamburger Button */}
               <button
                 onClick={() => setMobileMenuOpen((prev) => !prev)}
-                className={`mobile-hamburger md:hidden p-2 transition-colors relative z-50 ${
-                  mobileMenuOpen || isDarkTop ? 'text-white hover:text-[#C39E96]' : 'text-[#2B2625] hover:text-[#C39E96]'
+                className={`mobile-hamburger md:hidden p-2 ${transitionClass} relative z-50 ${
+                  mobileMenuOpen || isDarkTop
+                    ? 'text-white hover:text-[#C39E96] drop-shadow-[0_1px_4px_rgba(0,0,0,0.8)]'
+                    : 'text-[#2B2625] hover:text-[#C39E96]'
                 }`}
                 aria-label={mobileMenuOpen ? 'Close Navigation Menu' : 'Open Navigation Menu'}
               >
