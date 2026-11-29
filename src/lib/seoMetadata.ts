@@ -8,6 +8,7 @@ import SEO from '@/models/SEO';
 import BrandSettings from '@/models/BrandSettings';
 import { getR2Object, isR2Configured } from '@/lib/r2';
 import {
+  DEFAULT_OG_IMAGE_PATH,
   SITE_METADATA,
   buildOpenGraphImageDescriptor,
   capSeoKeywords,
@@ -59,10 +60,13 @@ let cachedSeoRecord: { data: AdminSeoRecord; expiresAt: number } | null = null;
 let lastKnownSeoRecord: AdminSeoRecord | null = null;
 let cachedBrandLogo: { url: string; expiresAt: number } | null = null;
 let lastKnownBrandLogoUrl = '';
+let cachedBrandDefaultOg: { url: string; expiresAt: number } | null = null;
+let lastKnownBrandDefaultOgUrl = '';
 
 export function invalidateSeoMetadataCache(): void {
   cachedSeoRecord = null;
   cachedBrandLogo = null;
+  cachedBrandDefaultOg = null;
   imageInspectCache.clear();
 }
 
@@ -327,15 +331,32 @@ export const fetchResolvedBrandLogoUrl = cache(async (): Promise<string> => {
     const db = await connectToDatabase();
     if (!db || mongoose.connection.readyState !== 1) return lastKnownBrandLogoUrl;
     const brand = (await BrandSettings.findOne().lean().catch(() => null)) as any;
-    const raw = brand?.logo?.url || '';
+    const raw = brand?.logo?.url || brand?.logoUrl || '';
     const resolved = resolveSiteAssetUrl(raw);
-    if (resolved) {
-      cachedBrandLogo = { url: resolved, expiresAt: Date.now() + SEO_RECORD_TTL_MS };
-      lastKnownBrandLogoUrl = resolved;
-    }
-    return resolved || lastKnownBrandLogoUrl;
+    cachedBrandLogo = { url: resolved, expiresAt: Date.now() + SEO_RECORD_TTL_MS };
+    lastKnownBrandLogoUrl = resolved;
+    return resolved;
   } catch {
     return lastKnownBrandLogoUrl;
+  }
+});
+
+export const fetchBrandDefaultOgImageUrl = cache(async (): Promise<string> => {
+  if (cachedBrandDefaultOg && Date.now() < cachedBrandDefaultOg.expiresAt) {
+    return cachedBrandDefaultOg.url;
+  }
+  if (!process.env.MONGODB_URI) return '';
+  try {
+    const db = await connectToDatabase();
+    if (!db || mongoose.connection.readyState !== 1) return lastKnownBrandDefaultOgUrl;
+    const brand = (await BrandSettings.findOne().lean().catch(() => null)) as any;
+    const raw = brand?.defaultOgImage?.url || '';
+    const resolved = raw && !isLegacyMonochromeAssetUrl(raw) ? resolveSiteAssetUrl(raw) : '';
+    cachedBrandDefaultOg = { url: resolved, expiresAt: Date.now() + SEO_RECORD_TTL_MS };
+    lastKnownBrandDefaultOgUrl = resolved;
+    return resolved;
+  } catch {
+    return lastKnownBrandDefaultOgUrl;
   }
 });
 
@@ -356,31 +377,33 @@ export interface DynamicPageMetadataOptions {
 export const resolveAdminSocialImages = cache(
   async (
     seo: AdminSeoRecord | null,
-    imageAlt: string
+    imageAlt: string,
+    brandDefaultOgUrl?: string | null
   ): Promise<{
     ogImage: ResolvedImageMeta | null;
     twitterImage: ResolvedImageMeta | null;
     twitterCard: string;
   }> => {
-    if (!seo) {
-      return { ogImage: null, twitterImage: null, twitterCard: 'summary_large_image' };
-    }
+    const sanitizedSeoOg =
+      seo?.ogImage && !isLegacyMonochromeAssetUrl(seo.ogImage) ? seo.ogImage.trim() : '';
+    const sanitizedBrandOg =
+      brandDefaultOgUrl && !isLegacyMonochromeAssetUrl(brandDefaultOgUrl)
+        ? brandDefaultOgUrl.trim()
+        : '';
+    const adminOgInput = sanitizedSeoOg || sanitizedBrandOg;
 
-    const sanitizedOgInput =
-      seo.ogImage && !isLegacyMonochromeAssetUrl(seo.ogImage) ? seo.ogImage : '';
-    const sanitizedTwInput =
-      seo.twitterImage && !isLegacyMonochromeAssetUrl(seo.twitterImage)
-        ? seo.twitterImage
-        : sanitizedOgInput;
+    const sanitizedSeoTw =
+      seo?.twitterImage && !isLegacyMonochromeAssetUrl(seo.twitterImage)
+        ? seo.twitterImage.trim()
+        : '';
 
-    const rawOgUrl = resolveSeoOgImage(sanitizedOgInput, seo.updatedAt);
-    const rawTwitterUrl = resolveSeoOgImage(sanitizedTwInput, seo.updatedAt);
+    const rawOgUrl = adminOgInput
+      ? resolveSeoOgImage(adminOgInput, sanitizedSeoOg ? seo?.updatedAt : undefined)
+      : resolveSiteAssetUrl(DEFAULT_OG_IMAGE_PATH);
 
-    if (!rawOgUrl) {
-      console.error(
-        '[SEO] Admin Panel SEO.ogImage is empty. Configure an Open Graph image in Admin > SEO (no favicon or fallback image substituted).'
-      );
-    }
+    const rawTwitterUrl = sanitizedSeoTw
+      ? resolveSeoOgImage(sanitizedSeoTw, seo?.updatedAt)
+      : rawOgUrl;
 
     const [ogInspect, twInspect] = await Promise.all([
       rawOgUrl ? inspectSeoImage(rawOgUrl) : Promise.resolve(null),
@@ -392,7 +415,7 @@ export const resolveAdminSocialImages = cache(
     ]);
 
     if (rawOgUrl && ogInspect && !ogInspect.accessible) {
-      console.error('[SEO] Admin Panel OG image URL failed accessibility verification:', rawOgUrl);
+      console.error('[SEO] OG image URL failed accessibility verification:', rawOgUrl);
     }
 
     const ogImage = rawOgUrl
@@ -419,7 +442,7 @@ export const resolveAdminSocialImages = cache(
     return {
       ogImage,
       twitterImage,
-      twitterCard: seo.twitterCard || 'summary_large_image',
+      twitterCard: seo?.twitterCard || 'summary_large_image',
     };
   }
 );
@@ -444,7 +467,10 @@ export const resolveAdminBrandIcons = cache(
 export async function buildDynamicPageMetadata(
   options: DynamicPageMetadataOptions
 ): Promise<Metadata> {
-  const seo = await fetchAdminSeoRecord();
+  const [seo, brandDefaultOgUrl] = await Promise.all([
+    fetchAdminSeoRecord(),
+    fetchBrandDefaultOgImageUrl(),
+  ]);
 
   const resolvedTitle =
     options.useDbMetaOverrides && seo?.metaTitle ? seo.metaTitle : options.title;
@@ -480,7 +506,11 @@ export async function buildDynamicPageMetadata(
       : options.twitterDescription || ogDescription;
 
   const imageAlt = options.imageAlt || ogTitle || SITE_METADATA.siteName;
-  const { ogImage, twitterImage, twitterCard } = await resolveAdminSocialImages(seo, imageAlt);
+  const { ogImage, twitterImage, twitterCard } = await resolveAdminSocialImages(
+    seo,
+    imageAlt,
+    brandDefaultOgUrl
+  );
 
   return {
     metadataBase: new URL(SITE_METADATA.baseUrl),

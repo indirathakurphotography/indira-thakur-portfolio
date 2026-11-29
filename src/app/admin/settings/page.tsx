@@ -50,11 +50,9 @@ export default function SettingsPage() {
   const [siteConfig, setSiteConfig] = useState<any>({});
   const brand = siteConfig.brand || {};
   const brandLogoValue =
-    typeof brand.logoUrl === 'string'
-      ? brand.logoUrl
-      : typeof brand.logo === 'string'
-      ? brand.logo
-      : brand.logo?.url || '';
+    (typeof brand.logoUrl === 'string' && brand.logoUrl.trim()) ||
+    (typeof brand.logo === 'string' ? brand.logo.trim() : brand.logo?.url?.trim()) ||
+    '';
   const [loadingBrand, setLoadingBrand] = useState(true);
   const [savingBrand, setSavingBrand] = useState(false);
   const [brandError, setBrandError] = useState<string | null>(null);
@@ -231,10 +229,39 @@ export default function SettingsPage() {
         throw new Error(errData.error || 'Failed to update brand settings');
       }
 
+      const brandSyncRes = await fetch('/api/brand', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: token ? `Bearer ${token}` : '',
+        },
+        body: JSON.stringify({
+          siteName: payload.brand.siteName || payload.brand.name || 'Indira Thakur Photography',
+          tagline: payload.brand.tagline,
+          contactEmail: payload.brand.contactEmail || payload.brand.email,
+          contactPhone: payload.brand.contactPhone || payload.brand.phone,
+          contactLocation: payload.brand.location || payload.brand.contactLocation,
+          instagramUrl: payload.brand.instagramUrl,
+          facebookUrl: payload.brand.facebookUrl,
+          logo: {
+            url: brandLogoValue,
+            alt: payload.brand.logo?.alt || payload.brand.siteName || 'Indira Thakur Photography Logo',
+          },
+        }),
+      });
+
+      if (!brandSyncRes.ok) {
+        const errData = await brandSyncRes.json().catch(() => ({}));
+        throw new Error(errData.error || 'Failed to sync brand logo settings');
+      }
+
       const updated = await res.json();
       if (updated) setSiteConfig(updated);
 
       invalidateSiteConfigCache();
+      try {
+        localStorage.setItem('brand-updated', Date.now().toString());
+      } catch {}
       setBrandSuccess('Brand, location, and social links saved successfully!');
     } catch (err: any) {
       setBrandError(err?.message || 'Error saving brand settings');

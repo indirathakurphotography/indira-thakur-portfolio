@@ -3,16 +3,20 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  DEFAULT_LOGO_PATH,
+  DEFAULT_OG_IMAGE_PATH,
   OG_MEDIA_DELIVERY_REVISION,
   buildOpenGraphImageDescriptor,
   capSeoKeywords,
   ensureJfifApp0Header,
+  getMetadataForPage,
   inferImageMimeType,
   isLegacyMonochromeAssetUrl,
   isProgressiveJpegBuffer,
   parseByteRangeHeader,
   readImageDimensionsFromBuffer,
   resolveBrandFaviconUrl,
+  resolveBrandLogoDisplayUrl,
   resolveCanonicalUrl,
   resolveSeoOgImage,
   resolveSiteAssetUrl,
@@ -158,13 +162,14 @@ test('resolveCanonicalUrl rejects stale off-origin canonicalUrl and keeps og:url
   );
 });
 
-test('isLegacyMonochromeAssetUrl flags deleted monochrome and placeholder filenames', () => {
+test('isLegacyMonochromeAssetUrl flags deleted monochrome files while allowing /logo.png and /OpenGraph.png', () => {
   assert.equal(isLegacyMonochromeAssetUrl('/icon.png'), true);
   assert.equal(isLegacyMonochromeAssetUrl('/favicon.ico'), true);
   assert.equal(isLegacyMonochromeAssetUrl('https://www.indirathakur.com/apple-touch-icon.png?v=1'), true);
-  assert.equal(isLegacyMonochromeAssetUrl('/logo.png'), true);
   assert.equal(isLegacyMonochromeAssetUrl('/og-image.jpg'), true);
   assert.equal(isLegacyMonochromeAssetUrl('/og-image-v2.jpg'), true);
+  assert.equal(isLegacyMonochromeAssetUrl('/logo.png'), false);
+  assert.equal(isLegacyMonochromeAssetUrl('/OpenGraph.png'), false);
   assert.equal(isLegacyMonochromeAssetUrl('/api/media/brand/1786446225171-Indira_Photography_logo.jpeg'), false);
   assert.equal(isLegacyMonochromeAssetUrl('/icon.jpeg'), false);
 });
@@ -198,4 +203,42 @@ test('capSeoKeywords deduplicates and caps keyword list length to keep head meta
   assert.equal(result?.length, 12);
   assert.equal(result?.[0], 'Keyword 0');
   assert.equal(capSeoKeywords('', 12), undefined);
+});
+
+test('resolveBrandLogoDisplayUrl prioritizes Admin Panel logos and falls back to /logo.png', () => {
+  assert.equal(resolveBrandLogoDisplayUrl(null, ''), DEFAULT_LOGO_PATH);
+  assert.equal(resolveBrandLogoDisplayUrl({ logo: { url: '' } }, ''), DEFAULT_LOGO_PATH);
+  assert.equal(
+    resolveBrandLogoDisplayUrl({ logoUrl: '/api/media/brand/admin-logo.png', logo: { url: '/api/media/brand/other.png' } }, ''),
+    '/api/media/brand/admin-logo.png'
+  );
+  assert.equal(
+    resolveBrandLogoDisplayUrl({ logo: { url: '/api/media/brand/uploaded.png' } }, ''),
+    '/api/media/brand/uploaded.png'
+  );
+  assert.equal(
+    resolveBrandLogoDisplayUrl({ logo: { url: '' } }, '/api/media/footer/logo.png'),
+    '/api/media/footer/logo.png'
+  );
+});
+
+test('getMetadataForPage defaults to /OpenGraph.png and honors custom OG overrides', () => {
+  const defaultMeta = getMetadataForPage('home');
+  assert.equal((defaultMeta.openGraph?.images as any)?.[0]?.url, `https://www.indirathakur.com${DEFAULT_OG_IMAGE_PATH}`);
+  assert.equal((defaultMeta.twitter?.images as any)?.[0]?.url, `https://www.indirathakur.com${DEFAULT_OG_IMAGE_PATH}`);
+
+  const customMeta = getMetadataForPage('about', { ogImage: '/api/media/seo/custom-og.jpg' });
+  assert.equal((customMeta.openGraph?.images as any)?.[0]?.url, 'https://www.indirathakur.com/api/media/seo/custom-og.jpg');
+});
+
+test('public/OpenGraph.png and public/logo.png exist intact and parse valid PNG dimensions', () => {
+  const ogBuf = fs.readFileSync(path.resolve(process.cwd(), 'public/OpenGraph.png'));
+  const ogDims = readImageDimensionsFromBuffer(ogBuf);
+  assert.ok(ogDims && ogDims.width > 0 && ogDims.height > 0);
+  assert.equal(ogDims?.contentType, 'image/png');
+
+  const logoBuf = fs.readFileSync(path.resolve(process.cwd(), 'public/logo.png'));
+  const logoDims = readImageDimensionsFromBuffer(logoBuf);
+  assert.ok(logoDims && logoDims.width > 0 && logoDims.height > 0);
+  assert.equal(logoDims?.contentType, 'image/png');
 });

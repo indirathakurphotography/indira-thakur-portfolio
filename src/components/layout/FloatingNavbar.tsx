@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useSiteConfig } from '@/hooks/useSiteConfig';
+import { resolveBrandLogoDisplayUrl } from '@/lib/seoConfig';
 import { motion, AnimatePresence } from 'framer-motion';
 
 export default function FloatingNavbar() {
@@ -14,8 +15,12 @@ export default function FloatingNavbar() {
   const pathname = usePathname();
   const { config } = useSiteConfig();
 
-  const brand = config?.brand;
-  const logoUrl = brand?.logo?.url || config?.footer?.logo?.url;
+  const brand = config?.brand as any;
+  const logoUrl = resolveBrandLogoDisplayUrl(brand, config?.footer?.logo?.url);
+
+  useEffect(() => {
+    setLogoError(false);
+  }, [logoUrl]);
   const contactPhone = brand?.contactPhone || config?.contact?.phone || '+91 98196 20484';
   const contactPhoneHref = `https://wa.me/${contactPhone.replace(/[^\d]/g, '')}?text=${encodeURIComponent("Hi Indira, I'd like to enquire about a photography session.")}`;
 

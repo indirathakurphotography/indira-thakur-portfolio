@@ -29,8 +29,8 @@ export default function StructuredData({
   const orgId = `${SITE_METADATA.baseUrl}/#organization`;
   const personId = `${SITE_METADATA.baseUrl}/#person`;
   const websiteId = `${SITE_METADATA.baseUrl}/#website`;
-  const resolvedLogoUrl = logoUrl || `${SITE_METADATA.baseUrl}/icon.jpeg`;
-  const resolvedOgUrl = ogImageUrl || resolvedLogoUrl;
+  const resolvedLogoUrl = logoUrl || `${SITE_METADATA.baseUrl}/logo.png`;
+  const resolvedOgUrl = ogImageUrl || `${SITE_METADATA.baseUrl}/OpenGraph.png`;
 
   // 1. Organization + LocalBusiness + ProfessionalService Combined Schema
   const organizationSchema = {

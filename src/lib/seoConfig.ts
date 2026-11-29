@@ -555,11 +555,37 @@ export function resolveSeoOgImage(rawUrl?: string | null, updatedAt?: string | D
   return url;
 }
 
+export const DEFAULT_OG_IMAGE_PATH = '/OpenGraph.png';
+export const DEFAULT_LOGO_PATH = '/logo.png';
+
+/**
+ * Resolves the website logo URL with Admin Panel priority and `/logo.png` fallback.
+ * Accepts either BrandSettings (`brand.logo.url` / `brand.logoUrl`) or footer logo URL.
+ */
+export function resolveBrandLogoDisplayUrl(
+  brand?: { logoUrl?: string; logo?: string | { url?: string } } | null,
+  footerLogoUrl?: string | null
+): string {
+  const candidates = [
+    typeof brand?.logoUrl === 'string' ? brand.logoUrl : '',
+    typeof brand?.logo === 'string' ? brand.logo : brand?.logo?.url || '',
+    footerLogoUrl || '',
+  ];
+
+  for (const candidate of candidates) {
+    const trimmed = typeof candidate === 'string' ? candidate.trim() : '';
+    if (trimmed && !isLegacyMonochromeAssetUrl(trimmed)) {
+      return trimmed;
+    }
+  }
+
+  return DEFAULT_LOGO_PATH;
+}
+
 const LEGACY_MONOCHROME_FILENAMES = new Set([
   'favicon.ico',
   'icon.png',
   'apple-touch-icon.png',
-  'logo.png',
   'og-image.jpg',
   'og-image-v2.jpg',
 ]);
@@ -647,8 +673,13 @@ export function buildOpenGraphImageDescriptor(params: {
 export function getMetadataForPage(pageKey: string, customConfig?: Partial<PageSEOConfig>): Metadata {
   const base = PAGE_SEO_CONFIGS[pageKey] || PAGE_SEO_CONFIGS.home;
   const config = { ...base, ...customConfig };
-  const ogDesc = config.ogImage
-    ? buildOpenGraphImageDescriptor({ url: config.ogImage, alt: config.title })
+  const effectiveOgUrl = resolveSiteAssetUrl(
+    config.ogImage && !isLegacyMonochromeAssetUrl(config.ogImage)
+      ? config.ogImage
+      : DEFAULT_OG_IMAGE_PATH
+  );
+  const ogDesc = effectiveOgUrl
+    ? buildOpenGraphImageDescriptor({ url: effectiveOgUrl, alt: config.title })
     : null;
 
   return {

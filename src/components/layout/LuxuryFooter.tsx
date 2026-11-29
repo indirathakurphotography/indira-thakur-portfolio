@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useSiteConfig } from '@/hooks/useSiteConfig';
+import { resolveBrandLogoDisplayUrl } from '@/lib/seoConfig';
 import { FaInstagram, FaFacebookF, FaLinkedinIn, FaYoutube, FaWhatsapp, FaXTwitter, FaPinterestP } from 'react-icons/fa6';
 
 export default function LuxuryFooter() {
@@ -21,8 +22,12 @@ export default function LuxuryFooter() {
   const copyright = brandData?.copyright || `© ${new Date().getFullYear()} ${siteName}. All Rights Reserved.`;
   const description = footerData.description || brandData?.galleryIntro || "Photography for me is all about preserving emotions, celebrating families, documenting milestones, and creating timeless memories that people will treasure for generations.";
 
-  const logoUrl = brandData?.logoUrl || (typeof brandData?.logo === 'string' ? brandData?.logo : brandData?.logo?.url) || footerData.logo?.url;
+  const logoUrl = resolveBrandLogoDisplayUrl(brandData, footerData.logo?.url);
   const logoAlt = brandData?.logo?.alt || footerData.logo?.alt || `${siteName} Logo`;
+
+  useEffect(() => {
+    setLogoError(false);
+  }, [logoUrl]);
 
   const instagramUrl = socials.instagram || brandData?.instagramUrl || footerData.instagramUrl || 'https://www.instagram.com/indirathakurphotography/';
   const whatsappUrl = socials.whatsapp || brandData?.whatsappUrl || '';

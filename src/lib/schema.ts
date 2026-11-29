@@ -1,5 +1,5 @@
 export const SITE_URL = 'https://www.indirathakur.com';
-export const LOGO_URL = `${SITE_URL}/icon.jpeg`;
+export const LOGO_URL = `${SITE_URL}/logo.png`;
 
 export const PERSON_INDIRA = {
   '@type': 'Person',

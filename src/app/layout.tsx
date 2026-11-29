@@ -8,7 +8,13 @@ import AnalyticsTracker from '@/components/analytics/AnalyticsTracker';
 import MetaPixel from '@/components/analytics/MetaPixel';
 import HashScrollHandler from '@/components/navigation/HashScrollHandler';
 import {
+  DEFAULT_LOGO_PATH,
+  DEFAULT_OG_IMAGE_PATH,
+  SITE_METADATA,
+} from '@/lib/seoConfig';
+import {
   fetchAdminSeoRecord,
+  fetchBrandDefaultOgImageUrl,
   fetchResolvedBrandLogoUrl,
   resolveAdminBrandIcons,
   resolveAdminSocialImages,
@@ -87,9 +93,10 @@ const baseMetadata: Metadata = {
 };
 
 export async function generateMetadata(): Promise<Metadata> {
-  const [seo, brandLogoUrl] = await Promise.all([
+  const [seo, brandLogoUrl, brandDefaultOgUrl] = await Promise.all([
     fetchAdminSeoRecord(),
     fetchResolvedBrandLogoUrl(),
+    fetchBrandDefaultOgImageUrl(),
   ]);
   const ogTitle =
     seo?.ogTitle ||
@@ -104,7 +111,7 @@ export async function generateMetadata(): Promise<Metadata> {
     seo?.twitterDescription || (baseMetadata.twitter?.description as string) || ogDescription;
 
   const [{ ogImage, twitterImage, twitterCard }, icons] = await Promise.all([
-    resolveAdminSocialImages(seo, ogTitle),
+    resolveAdminSocialImages(seo, ogTitle, brandDefaultOgUrl),
     resolveAdminBrandIcons(seo, brandLogoUrl),
   ]);
 
@@ -128,18 +135,19 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const [seo, brandLogoUrl] = await Promise.all([
+  const [seo, brandLogoUrl, brandDefaultOgUrl] = await Promise.all([
     fetchAdminSeoRecord(),
     fetchResolvedBrandLogoUrl(),
+    fetchBrandDefaultOgImageUrl(),
   ]);
   const ogTitle =
     seo?.ogTitle ||
     (baseMetadata.openGraph?.title as string) ||
     'Indira Thakur Photography | Fine Art Newborn & Maternity Studio Mumbai';
-  const { ogImage } = await resolveAdminSocialImages(seo, ogTitle);
+  const { ogImage } = await resolveAdminSocialImages(seo, ogTitle, brandDefaultOgUrl);
   const globalSchema = getGlobalJsonLd({
-    logoUrl: brandLogoUrl || undefined,
-    imageUrl: ogImage?.url || brandLogoUrl || undefined,
+    logoUrl: brandLogoUrl || `${SITE_METADATA.baseUrl}${DEFAULT_LOGO_PATH}`,
+    imageUrl: ogImage?.url || `${SITE_METADATA.baseUrl}${DEFAULT_OG_IMAGE_PATH}`,
   });
 
   const metaPixelId =

@@ -3,12 +3,15 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useSiteConfig } from '@/hooks/useSiteConfig';
+import { resolveBrandLogoDisplayUrl } from '@/lib/seoConfig';
 
 export default function Preloader() {
   const [isLoading, setIsLoading] = useState(false);
   const { config } = useSiteConfig();
 
-  const loadingLogoUrl = config?.brand?.preloaderLogo?.url || config?.brand?.logo?.url || config?.footer?.logo?.url;
+  const loadingLogoUrl =
+    config?.brand?.preloaderLogo?.url?.trim() ||
+    resolveBrandLogoDisplayUrl(config?.brand as any, config?.footer?.logo?.url);
 
   useEffect(() => {
     try {
