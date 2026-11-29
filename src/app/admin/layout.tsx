@@ -4,6 +4,7 @@ import { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import AdminLoading from './loading';
+import { resolveBrandLogoDisplayUrl } from '@/lib/seoConfig';
 import {
   HiHome,
   HiPhoto,
@@ -75,8 +76,37 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [brandData, setBrandData] = useState<any>(null);
+  const [logoError, setLogoError] = useState(false);
   const pathname = usePathname();
   const router = useRouter();
+
+  const adminLogoUrl = resolveBrandLogoDisplayUrl(brandData);
+
+  useEffect(() => {
+    setLogoError(false);
+  }, [adminLogoUrl]);
+
+  useEffect(() => {
+    let active = true;
+    const loadBrand = () => {
+      fetch('/api/brand', { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (active && data) setBrandData(data);
+        })
+        .catch(() => {});
+    };
+    loadBrand();
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === 'brand-updated') loadBrand();
+    };
+    window.addEventListener('storage', onStorage);
+    return () => {
+      active = false;
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
 
   useEffect(() => {
     if (pathname === '/admin/login') {
@@ -189,12 +219,21 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 className="group flex items-center gap-3 text-[#2B2625]"
                 aria-label="Admin Panel Home"
               >
-                <div className="w-9 h-9 rounded-full bg-[#2B2625] flex items-center justify-center text-white font-serif font-bold text-sm shadow-sm group-hover:bg-[#C39E96] transition-colors">
-                  IT
-                </div>
+                {adminLogoUrl && !logoError ? (
+                  <img
+                    src={adminLogoUrl}
+                    alt={brandData?.logo?.alt || 'Indira Thakur Photography'}
+                    onError={() => setLogoError(true)}
+                    className={`w-auto object-contain transition-all ${
+                      sidebarCollapsed ? 'h-8 max-w-[44px]' : 'h-10 max-w-[110px]'
+                    }`}
+                  />
+                ) : (
+                  <span className="font-serif font-bold text-base text-[#2B2625]">IT</span>
+                )}
                 {!sidebarCollapsed && (
                   <div className="flex flex-col">
-                    <span className="font-serif text-lg font-medium leading-none tracking-tight text-[#2B2625]">
+                    <span className="font-serif text-base font-medium leading-none tracking-tight text-[#2B2625]">
                       Indira Thakur
                     </span>
                     <span className="font-mono text-[9px] uppercase tracking-[0.25em] text-[#7C706D] mt-1">

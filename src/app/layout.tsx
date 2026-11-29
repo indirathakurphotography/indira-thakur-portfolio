@@ -15,6 +15,7 @@ import {
 import {
   fetchAdminSeoRecord,
   fetchBrandDefaultOgImageUrl,
+  fetchResolvedBrandFaviconUrl,
   fetchResolvedBrandLogoUrl,
   resolveAdminBrandIcons,
   resolveAdminSocialImages,
@@ -93,9 +94,10 @@ const baseMetadata: Metadata = {
 };
 
 export async function generateMetadata(): Promise<Metadata> {
-  const [seo, brandLogoUrl, brandDefaultOgUrl] = await Promise.all([
+  const [seo, brandLogoUrl, brandFaviconUrl, brandDefaultOgUrl] = await Promise.all([
     fetchAdminSeoRecord(),
     fetchResolvedBrandLogoUrl(),
+    fetchResolvedBrandFaviconUrl(),
     fetchBrandDefaultOgImageUrl(),
   ]);
   const ogTitle =
@@ -112,7 +114,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
   const [{ ogImage, twitterImage, twitterCard }, icons] = await Promise.all([
     resolveAdminSocialImages(seo, ogTitle, brandDefaultOgUrl),
-    resolveAdminBrandIcons(seo, brandLogoUrl),
+    resolveAdminBrandIcons(seo, brandLogoUrl, brandFaviconUrl),
   ]);
 
   return {

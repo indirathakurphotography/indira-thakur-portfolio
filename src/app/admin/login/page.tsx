@@ -4,6 +4,7 @@ import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { HiEye, HiEyeSlash } from 'react-icons/hi2';
+import { resolveBrandLogoDisplayUrl } from '@/lib/seoConfig';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,8 +16,27 @@ function LoginForm() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [checkingSession, setCheckingSession] = useState(true);
+  const [brandData, setBrandData] = useState<any>(null);
+  const [logoError, setLogoError] = useState(false);
   const router = useRouter();
   const searchParams = useSearchParams();
+  const loginLogoUrl = resolveBrandLogoDisplayUrl(brandData);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/brand', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (active && data) {
+          setBrandData(data);
+          setLogoError(false);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -109,6 +129,14 @@ function LoginForm() {
         className="w-full max-w-md"
       >
         <div className="text-center mb-10">
+          {loginLogoUrl && !logoError && (
+            <img
+              src={loginLogoUrl}
+              alt={brandData?.logo?.alt || 'Indira Thakur Photography'}
+              onError={() => setLogoError(true)}
+              className="h-14 w-auto object-contain mx-auto mb-4"
+            />
+          )}
           <h1 className="font-serif text-4xl text-rich-black">
             Admin <span className="text-magenta/60">Login</span>
           </h1>

@@ -558,9 +558,26 @@ export function resolveSeoOgImage(rawUrl?: string | null, updatedAt?: string | D
 export const DEFAULT_OG_IMAGE_PATH = '/OpenGraph.png';
 export const DEFAULT_LOGO_PATH = '/logo.png';
 
+export function isDefaultOgImageUrl(rawUrl?: string | null): boolean {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
+  const pathname = rawUrl.trim().split('?')[0].split('#')[0].toLowerCase();
+  if (!pathname) return false;
+  const base = pathname.split('/').pop() || '';
+  return base === 'opengraph.png';
+}
+
+export function isDefaultLogoAssetUrl(rawUrl?: string | null): boolean {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
+  const pathname = rawUrl.trim().split('?')[0].split('#')[0].toLowerCase();
+  if (!pathname) return false;
+  const base = pathname.split('/').pop() || '';
+  return base === 'logo.png';
+}
+
 /**
  * Resolves the website logo URL with Admin Panel priority and `/logo.png` fallback.
  * Accepts either BrandSettings (`brand.logo.url` / `brand.logoUrl`) or footer logo URL.
+ * Never returns OpenGraph preview images or legacy monochrome icons.
  */
 export function resolveBrandLogoDisplayUrl(
   brand?: { logoUrl?: string; logo?: string | { url?: string } } | null,
@@ -574,7 +591,7 @@ export function resolveBrandLogoDisplayUrl(
 
   for (const candidate of candidates) {
     const trimmed = typeof candidate === 'string' ? candidate.trim() : '';
-    if (trimmed && !isLegacyMonochromeAssetUrl(trimmed)) {
+    if (trimmed && !isLegacyMonochromeAssetUrl(trimmed) && !isDefaultOgImageUrl(trimmed)) {
       return trimmed;
     }
   }
@@ -599,28 +616,26 @@ export function isLegacyMonochromeAssetUrl(rawUrl?: string | null): boolean {
 }
 
 /**
- * Resolves the authoritative full-colour favicon / app icon strictly from Admin Panel
- * SEO / Brand settings, rejecting legacy monochrome icons and falling back only to the
- * original full-colour Admin brand image.
+ * Resolves the authoritative favicon / app icon from Admin Panel SEO or Brand logo/favicon
+ * settings, falling back strictly to the transparent `/logo.png` brand logo.
+ * Never reads Open Graph preview images so OG and brand logo/favicon remain independent.
  */
 export function resolveBrandFaviconUrl(params: {
   seoFavicon?: string | null;
   brandFaviconUrl?: string | null;
   brandLogoUrl?: string | null;
-  seoOgImage?: string | null;
   updatedAt?: string | Date | null;
 }): { url: string; type: string } {
   const candidates = [
     params.seoFavicon,
     params.brandFaviconUrl,
     params.brandLogoUrl,
-    params.seoOgImage,
   ];
 
   for (const candidate of candidates) {
     if (!candidate || typeof candidate !== 'string') continue;
     const trimmed = candidate.trim();
-    if (!trimmed || isLegacyMonochromeAssetUrl(trimmed)) continue;
+    if (!trimmed || isLegacyMonochromeAssetUrl(trimmed) || isDefaultOgImageUrl(trimmed)) continue;
     const resolved = resolveSeoOgImage(trimmed, params.updatedAt);
     if (resolved) {
       return { url: resolved, type: inferImageMimeType(resolved) };
@@ -628,8 +643,8 @@ export function resolveBrandFaviconUrl(params: {
   }
 
   return {
-    url: `${SITE_METADATA.baseUrl}/icon.jpeg`,
-    type: 'image/jpeg',
+    url: `${SITE_METADATA.baseUrl}${DEFAULT_LOGO_PATH}`,
+    type: 'image/png',
   };
 }
 
@@ -674,7 +689,9 @@ export function getMetadataForPage(pageKey: string, customConfig?: Partial<PageS
   const base = PAGE_SEO_CONFIGS[pageKey] || PAGE_SEO_CONFIGS.home;
   const config = { ...base, ...customConfig };
   const effectiveOgUrl = resolveSiteAssetUrl(
-    config.ogImage && !isLegacyMonochromeAssetUrl(config.ogImage)
+    config.ogImage &&
+      !isLegacyMonochromeAssetUrl(config.ogImage) &&
+      !isDefaultLogoAssetUrl(config.ogImage)
       ? config.ogImage
       : DEFAULT_OG_IMAGE_PATH
   );

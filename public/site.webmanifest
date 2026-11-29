@@ -3,9 +3,9 @@
   "short_name": "Indira Thakur",
   "icons": [
     {
-      "src": "/icon.jpeg",
-      "sizes": "1046x1000",
-      "type": "image/jpeg",
+      "src": "/logo.png",
+      "sizes": "1351x1164",
+      "type": "image/png",
       "purpose": "any"
     }
   ],

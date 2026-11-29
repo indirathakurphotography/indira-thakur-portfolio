@@ -174,25 +174,41 @@ test('isLegacyMonochromeAssetUrl flags deleted monochrome files while allowing /
   assert.equal(isLegacyMonochromeAssetUrl('/icon.jpeg'), false);
 });
 
-test('resolveBrandFaviconUrl skips legacy monochrome icons and resolves Admin full-colour logo', () => {
+test('resolveBrandFaviconUrl skips legacy/OG icons, prioritizes Admin favicon/logo, and defaults to /logo.png', () => {
   const resolved = resolveBrandFaviconUrl({
     seoFavicon: '/favicon.ico',
     brandFaviconUrl: '/icon.png',
     brandLogoUrl: '/api/media/brand/1786446225171-Indira_Photography_logo.jpeg',
-    seoOgImage: '/api/media/brand/1786446225171-Indira_Photography_logo.jpeg',
     updatedAt: '2026-09-28T14:23:48.812Z',
   });
   assert.equal(resolved.type, 'image/jpeg');
   assert.match(resolved.url, /^https:\/\/www\.indirathakur\.com\/api\/media\/brand\/1786446225171-Indira_Photography_logo\.jpeg\?v=/);
 
+  const brandFavPriority = resolveBrandFaviconUrl({
+    seoFavicon: '',
+    brandFaviconUrl: '/api/media/brand/custom-favicon.png',
+    brandLogoUrl: '/api/media/brand/admin-logo.png',
+  });
+  assert.equal(brandFavPriority.type, 'image/png');
+  assert.match(brandFavPriority.url, /custom-favicon\.png/);
+
+  const ignoresOgImage = resolveBrandFaviconUrl({
+    seoFavicon: '/OpenGraph.png',
+    brandFaviconUrl: 'https://www.indirathakur.com/OpenGraph.png',
+    brandLogoUrl: '',
+  });
+  assert.deepEqual(ignoresOgImage, {
+    url: 'https://www.indirathakur.com/logo.png',
+    type: 'image/png',
+  });
+
   const fallback = resolveBrandFaviconUrl({
     seoFavicon: '/favicon.ico',
     brandLogoUrl: '',
-    seoOgImage: '',
   });
   assert.deepEqual(fallback, {
-    url: 'https://www.indirathakur.com/icon.jpeg',
-    type: 'image/jpeg',
+    url: 'https://www.indirathakur.com/logo.png',
+    type: 'image/png',
   });
 });
 
@@ -205,9 +221,10 @@ test('capSeoKeywords deduplicates and caps keyword list length to keep head meta
   assert.equal(capSeoKeywords('', 12), undefined);
 });
 
-test('resolveBrandLogoDisplayUrl prioritizes Admin Panel logos and falls back to /logo.png', () => {
+test('resolveBrandLogoDisplayUrl prioritizes Admin Panel logos, rejects /OpenGraph.png, and falls back to /logo.png', () => {
   assert.equal(resolveBrandLogoDisplayUrl(null, ''), DEFAULT_LOGO_PATH);
   assert.equal(resolveBrandLogoDisplayUrl({ logo: { url: '' } }, ''), DEFAULT_LOGO_PATH);
+  assert.equal(resolveBrandLogoDisplayUrl({ logoUrl: '/OpenGraph.png' }, ''), DEFAULT_LOGO_PATH);
   assert.equal(
     resolveBrandLogoDisplayUrl({ logoUrl: '/api/media/brand/admin-logo.png', logo: { url: '/api/media/brand/other.png' } }, ''),
     '/api/media/brand/admin-logo.png'
@@ -222,16 +239,19 @@ test('resolveBrandLogoDisplayUrl prioritizes Admin Panel logos and falls back to
   );
 });
 
-test('getMetadataForPage defaults to /OpenGraph.png and honors custom OG overrides', () => {
+test('getMetadataForPage defaults to /OpenGraph.png, ignores /logo.png, and honors custom OG overrides', () => {
   const defaultMeta = getMetadataForPage('home');
   assert.equal((defaultMeta.openGraph?.images as any)?.[0]?.url, `https://www.indirathakur.com${DEFAULT_OG_IMAGE_PATH}`);
   assert.equal((defaultMeta.twitter?.images as any)?.[0]?.url, `https://www.indirathakur.com${DEFAULT_OG_IMAGE_PATH}`);
+
+  const rejectLogoAsOg = getMetadataForPage('home', { ogImage: '/logo.png' });
+  assert.equal((rejectLogoAsOg.openGraph?.images as any)?.[0]?.url, `https://www.indirathakur.com${DEFAULT_OG_IMAGE_PATH}`);
 
   const customMeta = getMetadataForPage('about', { ogImage: '/api/media/seo/custom-og.jpg' });
   assert.equal((customMeta.openGraph?.images as any)?.[0]?.url, 'https://www.indirathakur.com/api/media/seo/custom-og.jpg');
 });
 
-test('public/OpenGraph.png and public/logo.png exist intact and parse valid PNG dimensions', () => {
+test('public/OpenGraph.png, public/logo.png (with RGBA alpha channel), and site.webmanifest are intact', () => {
   const ogBuf = fs.readFileSync(path.resolve(process.cwd(), 'public/OpenGraph.png'));
   const ogDims = readImageDimensionsFromBuffer(ogBuf);
   assert.ok(ogDims && ogDims.width > 0 && ogDims.height > 0);
@@ -241,4 +261,12 @@ test('public/OpenGraph.png and public/logo.png exist intact and parse valid PNG 
   const logoDims = readImageDimensionsFromBuffer(logoBuf);
   assert.ok(logoDims && logoDims.width > 0 && logoDims.height > 0);
   assert.equal(logoDims?.contentType, 'image/png');
+  // PNG colorType byte at offset 25: 6 = RGBA (true color with alpha channel)
+  assert.equal(logoBuf[25], 6);
+
+  const manifest = JSON.parse(
+    fs.readFileSync(path.resolve(process.cwd(), 'public/site.webmanifest'), 'utf8')
+  );
+  assert.equal(manifest.icons?.[0]?.src, '/logo.png');
+  assert.equal(manifest.icons?.[0]?.type, 'image/png');
 });

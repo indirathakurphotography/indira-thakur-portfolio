@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { OG_MEDIA_DELIVERY_REVISION } from './seoConfig';
-import { resolveAdminSocialImages } from './seoMetadata';
+import { resolveAdminBrandIcons, resolveAdminSocialImages } from './seoMetadata';
 
 test('resolveAdminSocialImages falls back to /OpenGraph.png when no Admin SEO or Brand OG image exists', async () => {
   const fromNull = await resolveAdminSocialImages(null, 'Indira Thakur Photography');
@@ -55,22 +55,37 @@ test('resolveAdminSocialImages prioritizes Admin SEO.ogImage and Brand defaultOg
   );
 });
 
-test('resolveAdminSocialImages honors separate Admin twitterImage while keeping OG fallback', async () => {
-  const updatedAt = '2026-11-29T10:00:00.000Z';
-  const expectedTs = new Date(updatedAt).getTime();
+test('resolveAdminSocialImages never uses /logo.png for OG or Twitter previews', async () => {
   const res = await resolveAdminSocialImages(
     {
-      ogImage: '',
+      ogImage: '/logo.png',
       twitterImage: '/logo.png',
-      twitterCard: 'summary',
-      updatedAt,
+      twitterCard: 'summary_large_image',
     },
-    'Twitter Override'
+    'Strict Separation'
   );
   assert.equal(res.ogImage?.url, 'https://www.indirathakur.com/OpenGraph.png');
-  assert.equal(
-    res.twitterImage?.url,
-    `https://www.indirathakur.com/logo.png?v=${expectedTs}-${OG_MEDIA_DELIVERY_REVISION}`
+  assert.equal(res.twitterImage?.url, 'https://www.indirathakur.com/OpenGraph.png');
+});
+
+test('resolveAdminBrandIcons is completely independent of OG image and defaults to /logo.png', async () => {
+  const iconsWhenOnlyOgSet = await resolveAdminBrandIcons(
+    { ogImage: '/api/media/seo/custom-og.jpg', twitterImage: '/api/media/seo/custom-tw.jpg' },
+    null,
+    null
   );
-  assert.equal(res.twitterCard, 'summary');
+  assert.deepEqual(iconsWhenOnlyOgSet.icon, [
+    { url: 'https://www.indirathakur.com/logo.png', type: 'image/png' },
+  ]);
+  assert.equal(iconsWhenOnlyOgSet.shortcut, 'https://www.indirathakur.com/logo.png');
+
+  const iconsWithBrandLogo = await resolveAdminBrandIcons(
+    { ogImage: '/api/media/seo/custom-og.jpg' },
+    '/api/media/brand/admin-logo.png',
+    null
+  );
+  assert.equal(
+    iconsWithBrandLogo.icon[0].url,
+    `https://www.indirathakur.com/api/media/brand/admin-logo.png?v=${OG_MEDIA_DELIVERY_REVISION}`
+  );
 });

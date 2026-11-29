@@ -3,15 +3,28 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useSiteConfig } from '@/hooks/useSiteConfig';
-import { resolveBrandLogoDisplayUrl } from '@/lib/seoConfig';
+import { isDefaultOgImageUrl, isLegacyMonochromeAssetUrl, resolveBrandLogoDisplayUrl } from '@/lib/seoConfig';
 
 export default function Preloader() {
   const [isLoading, setIsLoading] = useState(false);
+  const [logoError, setLogoError] = useState(false);
   const { config } = useSiteConfig();
 
+  const rawPreloaderLogo = config?.brand?.preloaderLogo?.url?.trim() || '';
+  const validPreloaderLogo =
+    rawPreloaderLogo &&
+    !isLegacyMonochromeAssetUrl(rawPreloaderLogo) &&
+    !isDefaultOgImageUrl(rawPreloaderLogo)
+      ? rawPreloaderLogo
+      : '';
+
   const loadingLogoUrl =
-    config?.brand?.preloaderLogo?.url?.trim() ||
+    validPreloaderLogo ||
     resolveBrandLogoDisplayUrl(config?.brand as any, config?.footer?.logo?.url);
+
+  useEffect(() => {
+    setLogoError(false);
+  }, [loadingLogoUrl]);
 
   useEffect(() => {
     try {
@@ -55,10 +68,11 @@ export default function Preloader() {
               transition={{ duration: 0.3, ease: 'easeOut' }}
               className="relative flex flex-col items-center justify-center mb-4"
             >
-              {loadingLogoUrl ? (
+              {loadingLogoUrl && !logoError ? (
                 <img
                   src={loadingLogoUrl}
                   alt={config?.brand?.preloaderLogo?.alt || config?.brand?.logo?.alt || 'Indira Thakur Photography'}
+                  onError={() => setLogoError(true)}
                   className="max-h-24 max-w-[200px] w-auto h-auto object-contain"
                 />
               ) : (

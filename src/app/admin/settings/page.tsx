@@ -155,13 +155,27 @@ export default function SettingsPage() {
   }, [fetchBrandConfig, fetchUsers]);
 
   const handleBrandChange = (field: string, value: any) => {
-    setSiteConfig((prev: any) => ({
-      ...prev,
-      brand: {
-        ...(prev.brand || {}),
+    setSiteConfig((prev: any) => {
+      const currentBrand = prev.brand || {};
+      const nextBrand: any = {
+        ...currentBrand,
         [field]: value,
-      },
-    }));
+      };
+      if (field === 'logoUrl') {
+        nextBrand.logo = {
+          ...(typeof currentBrand.logo === 'object' && currentBrand.logo ? currentBrand.logo : {}),
+          url: typeof value === 'string' ? value : '',
+          alt:
+            (typeof currentBrand.logo === 'object' && currentBrand.logo?.alt) ||
+            currentBrand.siteName ||
+            'Indira Thakur Photography Logo',
+        };
+      }
+      return {
+        ...prev,
+        brand: nextBrand,
+      };
+    });
   };
 
   const handleSocialChange = (network: string, value: string) => {

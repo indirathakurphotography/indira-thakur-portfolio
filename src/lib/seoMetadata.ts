@@ -13,6 +13,8 @@ import {
   buildOpenGraphImageDescriptor,
   capSeoKeywords,
   inferImageMimeType,
+  isDefaultLogoAssetUrl,
+  isDefaultOgImageUrl,
   isLegacyMonochromeAssetUrl,
   readImageDimensionsFromBuffer,
   resolveBrandFaviconUrl,
@@ -60,12 +62,15 @@ let cachedSeoRecord: { data: AdminSeoRecord; expiresAt: number } | null = null;
 let lastKnownSeoRecord: AdminSeoRecord | null = null;
 let cachedBrandLogo: { url: string; expiresAt: number } | null = null;
 let lastKnownBrandLogoUrl = '';
+let cachedBrandFavicon: { url: string; expiresAt: number } | null = null;
+let lastKnownBrandFaviconUrl = '';
 let cachedBrandDefaultOg: { url: string; expiresAt: number } | null = null;
 let lastKnownBrandDefaultOgUrl = '';
 
 export function invalidateSeoMetadataCache(): void {
   cachedSeoRecord = null;
   cachedBrandLogo = null;
+  cachedBrandFavicon = null;
   cachedBrandDefaultOg = null;
   imageInspectCache.clear();
 }
@@ -332,12 +337,37 @@ export const fetchResolvedBrandLogoUrl = cache(async (): Promise<string> => {
     if (!db || mongoose.connection.readyState !== 1) return lastKnownBrandLogoUrl;
     const brand = (await BrandSettings.findOne().lean().catch(() => null)) as any;
     const raw = brand?.logo?.url || brand?.logoUrl || '';
-    const resolved = resolveSiteAssetUrl(raw);
+    const resolved =
+      raw && !isLegacyMonochromeAssetUrl(raw) && !isDefaultOgImageUrl(raw)
+        ? resolveSiteAssetUrl(raw)
+        : '';
     cachedBrandLogo = { url: resolved, expiresAt: Date.now() + SEO_RECORD_TTL_MS };
     lastKnownBrandLogoUrl = resolved;
     return resolved;
   } catch {
     return lastKnownBrandLogoUrl;
+  }
+});
+
+export const fetchResolvedBrandFaviconUrl = cache(async (): Promise<string> => {
+  if (cachedBrandFavicon && Date.now() < cachedBrandFavicon.expiresAt) {
+    return cachedBrandFavicon.url;
+  }
+  if (!process.env.MONGODB_URI) return '';
+  try {
+    const db = await connectToDatabase();
+    if (!db || mongoose.connection.readyState !== 1) return lastKnownBrandFaviconUrl;
+    const brand = (await BrandSettings.findOne().lean().catch(() => null)) as any;
+    const raw = brand?.favicon?.url || '';
+    const resolved =
+      raw && !isLegacyMonochromeAssetUrl(raw) && !isDefaultOgImageUrl(raw)
+        ? resolveSiteAssetUrl(raw)
+        : '';
+    cachedBrandFavicon = { url: resolved, expiresAt: Date.now() + SEO_RECORD_TTL_MS };
+    lastKnownBrandFaviconUrl = resolved;
+    return resolved;
+  } catch {
+    return lastKnownBrandFaviconUrl;
   }
 });
 
@@ -351,7 +381,10 @@ export const fetchBrandDefaultOgImageUrl = cache(async (): Promise<string> => {
     if (!db || mongoose.connection.readyState !== 1) return lastKnownBrandDefaultOgUrl;
     const brand = (await BrandSettings.findOne().lean().catch(() => null)) as any;
     const raw = brand?.defaultOgImage?.url || '';
-    const resolved = raw && !isLegacyMonochromeAssetUrl(raw) ? resolveSiteAssetUrl(raw) : '';
+    const resolved =
+      raw && !isLegacyMonochromeAssetUrl(raw) && !isDefaultLogoAssetUrl(raw)
+        ? resolveSiteAssetUrl(raw)
+        : '';
     cachedBrandDefaultOg = { url: resolved, expiresAt: Date.now() + SEO_RECORD_TTL_MS };
     lastKnownBrandDefaultOgUrl = resolved;
     return resolved;
@@ -385,15 +418,23 @@ export const resolveAdminSocialImages = cache(
     twitterCard: string;
   }> => {
     const sanitizedSeoOg =
-      seo?.ogImage && !isLegacyMonochromeAssetUrl(seo.ogImage) ? seo.ogImage.trim() : '';
+      seo?.ogImage &&
+      !isLegacyMonochromeAssetUrl(seo.ogImage) &&
+      !isDefaultLogoAssetUrl(seo.ogImage)
+        ? seo.ogImage.trim()
+        : '';
     const sanitizedBrandOg =
-      brandDefaultOgUrl && !isLegacyMonochromeAssetUrl(brandDefaultOgUrl)
+      brandDefaultOgUrl &&
+      !isLegacyMonochromeAssetUrl(brandDefaultOgUrl) &&
+      !isDefaultLogoAssetUrl(brandDefaultOgUrl)
         ? brandDefaultOgUrl.trim()
         : '';
     const adminOgInput = sanitizedSeoOg || sanitizedBrandOg;
 
     const sanitizedSeoTw =
-      seo?.twitterImage && !isLegacyMonochromeAssetUrl(seo.twitterImage)
+      seo?.twitterImage &&
+      !isLegacyMonochromeAssetUrl(seo.twitterImage) &&
+      !isDefaultLogoAssetUrl(seo.twitterImage)
         ? seo.twitterImage.trim()
         : '';
 
@@ -448,11 +489,15 @@ export const resolveAdminSocialImages = cache(
 );
 
 export const resolveAdminBrandIcons = cache(
-  async (seo: AdminSeoRecord | null, brandLogoUrl?: string | null) => {
+  async (
+    seo: AdminSeoRecord | null,
+    brandLogoUrl?: string | null,
+    brandFaviconUrl?: string | null
+  ) => {
     const icon = resolveBrandFaviconUrl({
       seoFavicon: seo?.favicon,
+      brandFaviconUrl,
       brandLogoUrl,
-      seoOgImage: seo?.ogImage,
       updatedAt: seo?.updatedAt,
     });
 

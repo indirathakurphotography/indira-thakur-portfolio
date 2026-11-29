@@ -145,7 +145,7 @@ export default function AdminBrandPage() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-2">
             <ImageManager
               label="Brand Logo"
-              description="Primary official logo displayed in Navbar, Footer, Favicon, and social previews"
+              description="Primary official logo displayed in Navbar, Footer, Favicon, Preloader, and Admin branding"
               value={brand.logo}
               onChange={img => update('logo', img)}
               aspect="aspect-[3/1]"
