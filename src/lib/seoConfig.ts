@@ -577,7 +577,7 @@ export function isDefaultLogoAssetUrl(rawUrl?: string | null): boolean {
 /**
  * Resolves the website logo URL with Admin Panel priority and `/logo.png` fallback.
  * Accepts either BrandSettings (`brand.logo.url` / `brand.logoUrl`) or footer logo URL.
- * Never returns OpenGraph preview images or legacy monochrome icons.
+ * Never returns OpenGraph preview images, deleted monochrome icons, or legacy opaque white-box JPEGs.
  */
 export function resolveBrandLogoDisplayUrl(
   brand?: { logoUrl?: string; logo?: string | { url?: string } } | null,
@@ -591,7 +591,12 @@ export function resolveBrandLogoDisplayUrl(
 
   for (const candidate of candidates) {
     const trimmed = typeof candidate === 'string' ? candidate.trim() : '';
-    if (trimmed && !isLegacyMonochromeAssetUrl(trimmed) && !isDefaultOgImageUrl(trimmed)) {
+    if (
+      trimmed &&
+      !isLegacyMonochromeAssetUrl(trimmed) &&
+      !isLegacyOpaqueLogoAssetUrl(trimmed) &&
+      !isDefaultOgImageUrl(trimmed)
+    ) {
       return trimmed;
     }
   }
@@ -607,6 +612,16 @@ const LEGACY_MONOCHROME_FILENAMES = new Set([
   'og-image-v2.jpg',
 ]);
 
+const LEGACY_OPAQUE_LOGO_FILENAMES = new Set([
+  'icon.jpeg',
+  'indira_photography_logo.jpeg',
+  '1786446222005-indira_photography_logo.jpeg',
+  '1786446225171-indira_photography_logo.jpeg',
+  '1786430147426-indira_photography_logo.jpeg',
+  '1785574467987-indira_photography_logo.jpeg',
+  'kgd5sxid5wuvfipgj0ns.jpg',
+]);
+
 export function isLegacyMonochromeAssetUrl(rawUrl?: string | null): boolean {
   if (!rawUrl || typeof rawUrl !== 'string') return false;
   const pathname = rawUrl.trim().split('?')[0].split('#')[0].toLowerCase();
@@ -615,10 +630,18 @@ export function isLegacyMonochromeAssetUrl(rawUrl?: string | null): boolean {
   return LEGACY_MONOCHROME_FILENAMES.has(base);
 }
 
+export function isLegacyOpaqueLogoAssetUrl(rawUrl?: string | null): boolean {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
+  const pathname = rawUrl.trim().split('?')[0].split('#')[0].toLowerCase();
+  if (!pathname) return false;
+  const base = pathname.split('/').pop() || '';
+  return LEGACY_OPAQUE_LOGO_FILENAMES.has(base);
+}
+
 /**
  * Resolves the authoritative favicon / app icon from Admin Panel SEO or Brand logo/favicon
  * settings, falling back strictly to the transparent `/logo.png` brand logo.
- * Never reads Open Graph preview images so OG and brand logo/favicon remain independent.
+ * Never reads Open Graph preview images or legacy opaque white-box JPEGs.
  */
 export function resolveBrandFaviconUrl(params: {
   seoFavicon?: string | null;
@@ -635,7 +658,14 @@ export function resolveBrandFaviconUrl(params: {
   for (const candidate of candidates) {
     if (!candidate || typeof candidate !== 'string') continue;
     const trimmed = candidate.trim();
-    if (!trimmed || isLegacyMonochromeAssetUrl(trimmed) || isDefaultOgImageUrl(trimmed)) continue;
+    if (
+      !trimmed ||
+      isLegacyMonochromeAssetUrl(trimmed) ||
+      isLegacyOpaqueLogoAssetUrl(trimmed) ||
+      isDefaultOgImageUrl(trimmed)
+    ) {
+      continue;
+    }
     const resolved = resolveSeoOgImage(trimmed, params.updatedAt);
     if (resolved) {
       return { url: resolved, type: inferImageMimeType(resolved) };
@@ -691,6 +721,7 @@ export function getMetadataForPage(pageKey: string, customConfig?: Partial<PageS
   const effectiveOgUrl = resolveSiteAssetUrl(
     config.ogImage &&
       !isLegacyMonochromeAssetUrl(config.ogImage) &&
+      !isLegacyOpaqueLogoAssetUrl(config.ogImage) &&
       !isDefaultLogoAssetUrl(config.ogImage)
       ? config.ogImage
       : DEFAULT_OG_IMAGE_PATH

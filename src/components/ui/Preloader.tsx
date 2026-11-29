@@ -3,7 +3,12 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useSiteConfig } from '@/hooks/useSiteConfig';
-import { isDefaultOgImageUrl, isLegacyMonochromeAssetUrl, resolveBrandLogoDisplayUrl } from '@/lib/seoConfig';
+import {
+  isDefaultOgImageUrl,
+  isLegacyMonochromeAssetUrl,
+  isLegacyOpaqueLogoAssetUrl,
+  resolveBrandLogoDisplayUrl,
+} from '@/lib/seoConfig';
 
 export default function Preloader() {
   const [isLoading, setIsLoading] = useState(false);
@@ -14,6 +19,7 @@ export default function Preloader() {
   const validPreloaderLogo =
     rawPreloaderLogo &&
     !isLegacyMonochromeAssetUrl(rawPreloaderLogo) &&
+    !isLegacyOpaqueLogoAssetUrl(rawPreloaderLogo) &&
     !isDefaultOgImageUrl(rawPreloaderLogo)
       ? rawPreloaderLogo
       : '';

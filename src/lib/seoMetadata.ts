@@ -16,6 +16,7 @@ import {
   isDefaultLogoAssetUrl,
   isDefaultOgImageUrl,
   isLegacyMonochromeAssetUrl,
+  isLegacyOpaqueLogoAssetUrl,
   readImageDimensionsFromBuffer,
   resolveBrandFaviconUrl,
   resolveCanonicalUrl,
@@ -338,7 +339,10 @@ export const fetchResolvedBrandLogoUrl = cache(async (): Promise<string> => {
     const brand = (await BrandSettings.findOne().lean().catch(() => null)) as any;
     const raw = brand?.logo?.url || brand?.logoUrl || '';
     const resolved =
-      raw && !isLegacyMonochromeAssetUrl(raw) && !isDefaultOgImageUrl(raw)
+      raw &&
+      !isLegacyMonochromeAssetUrl(raw) &&
+      !isLegacyOpaqueLogoAssetUrl(raw) &&
+      !isDefaultOgImageUrl(raw)
         ? resolveSiteAssetUrl(raw)
         : '';
     cachedBrandLogo = { url: resolved, expiresAt: Date.now() + SEO_RECORD_TTL_MS };
@@ -360,7 +364,10 @@ export const fetchResolvedBrandFaviconUrl = cache(async (): Promise<string> => {
     const brand = (await BrandSettings.findOne().lean().catch(() => null)) as any;
     const raw = brand?.favicon?.url || '';
     const resolved =
-      raw && !isLegacyMonochromeAssetUrl(raw) && !isDefaultOgImageUrl(raw)
+      raw &&
+      !isLegacyMonochromeAssetUrl(raw) &&
+      !isLegacyOpaqueLogoAssetUrl(raw) &&
+      !isDefaultOgImageUrl(raw)
         ? resolveSiteAssetUrl(raw)
         : '';
     cachedBrandFavicon = { url: resolved, expiresAt: Date.now() + SEO_RECORD_TTL_MS };
@@ -382,7 +389,10 @@ export const fetchBrandDefaultOgImageUrl = cache(async (): Promise<string> => {
     const brand = (await BrandSettings.findOne().lean().catch(() => null)) as any;
     const raw = brand?.defaultOgImage?.url || '';
     const resolved =
-      raw && !isLegacyMonochromeAssetUrl(raw) && !isDefaultLogoAssetUrl(raw)
+      raw &&
+      !isLegacyMonochromeAssetUrl(raw) &&
+      !isLegacyOpaqueLogoAssetUrl(raw) &&
+      !isDefaultLogoAssetUrl(raw)
         ? resolveSiteAssetUrl(raw)
         : '';
     cachedBrandDefaultOg = { url: resolved, expiresAt: Date.now() + SEO_RECORD_TTL_MS };
@@ -420,12 +430,14 @@ export const resolveAdminSocialImages = cache(
     const sanitizedSeoOg =
       seo?.ogImage &&
       !isLegacyMonochromeAssetUrl(seo.ogImage) &&
+      !isLegacyOpaqueLogoAssetUrl(seo.ogImage) &&
       !isDefaultLogoAssetUrl(seo.ogImage)
         ? seo.ogImage.trim()
         : '';
     const sanitizedBrandOg =
       brandDefaultOgUrl &&
       !isLegacyMonochromeAssetUrl(brandDefaultOgUrl) &&
+      !isLegacyOpaqueLogoAssetUrl(brandDefaultOgUrl) &&
       !isDefaultLogoAssetUrl(brandDefaultOgUrl)
         ? brandDefaultOgUrl.trim()
         : '';
@@ -434,6 +446,7 @@ export const resolveAdminSocialImages = cache(
     const sanitizedSeoTw =
       seo?.twitterImage &&
       !isLegacyMonochromeAssetUrl(seo.twitterImage) &&
+      !isLegacyOpaqueLogoAssetUrl(seo.twitterImage) &&
       !isDefaultLogoAssetUrl(seo.twitterImage)
         ? seo.twitterImage.trim()
         : '';

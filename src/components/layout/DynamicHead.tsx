@@ -9,7 +9,7 @@ import { useEffect } from 'react';
 export default function DynamicHead() {
   useEffect(() => {
     const conflictingLinks = document.head.querySelectorAll(
-      'link[data-brand-favicon="true"], link[href*="/favicon.ico"], link[href*="/icon.png"], link[href*="/icon.jpeg"], link[href*="/apple-touch-icon.png"]'
+      'link[data-brand-favicon="true"], link[href*="/favicon.ico"], link[href*="/icon.png"], link[href*="/icon.jpeg"], link[href*="/apple-touch-icon.png"], link[href*="1786446225171-Indira_Photography_logo.jpeg"]'
     );
     conflictingLinks.forEach((link) => link.remove());
   }, []);

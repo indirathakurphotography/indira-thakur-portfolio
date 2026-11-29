@@ -12,6 +12,7 @@ import {
   getMetadataForPage,
   inferImageMimeType,
   isLegacyMonochromeAssetUrl,
+  isLegacyOpaqueLogoAssetUrl,
   isProgressiveJpegBuffer,
   parseByteRangeHeader,
   readImageDimensionsFromBuffer,
@@ -162,7 +163,7 @@ test('resolveCanonicalUrl rejects stale off-origin canonicalUrl and keeps og:url
   );
 });
 
-test('isLegacyMonochromeAssetUrl flags deleted monochrome files while allowing /logo.png and /OpenGraph.png', () => {
+test('isLegacyMonochromeAssetUrl & isLegacyOpaqueLogoAssetUrl flag legacy icons/white-box JPEGs while allowing /logo.png, /OpenGraph.png, and new Admin uploads', () => {
   assert.equal(isLegacyMonochromeAssetUrl('/icon.png'), true);
   assert.equal(isLegacyMonochromeAssetUrl('/favicon.ico'), true);
   assert.equal(isLegacyMonochromeAssetUrl('https://www.indirathakur.com/apple-touch-icon.png?v=1'), true);
@@ -170,19 +171,41 @@ test('isLegacyMonochromeAssetUrl flags deleted monochrome files while allowing /
   assert.equal(isLegacyMonochromeAssetUrl('/og-image-v2.jpg'), true);
   assert.equal(isLegacyMonochromeAssetUrl('/logo.png'), false);
   assert.equal(isLegacyMonochromeAssetUrl('/OpenGraph.png'), false);
-  assert.equal(isLegacyMonochromeAssetUrl('/api/media/brand/1786446225171-Indira_Photography_logo.jpeg'), false);
-  assert.equal(isLegacyMonochromeAssetUrl('/icon.jpeg'), false);
+
+  assert.equal(isLegacyOpaqueLogoAssetUrl('/api/media/brand/1786446225171-Indira_Photography_logo.jpeg'), true);
+  assert.equal(isLegacyOpaqueLogoAssetUrl('/api/media/footer/logo/1786430147426-Indira_Photography_logo.jpeg'), true);
+  assert.equal(isLegacyOpaqueLogoAssetUrl('/icon.jpeg'), true);
+  assert.equal(
+    isLegacyOpaqueLogoAssetUrl('https://res.cloudinary.com/b8bbtdvh/image/upload/v1784433137/indira-thakur/brand/kgd5sxid5wuvfipgj0ns.jpg'),
+    true
+  );
+  // New Admin Panel uploads with fresh timestamps or custom filenames are never flagged
+  assert.equal(isLegacyOpaqueLogoAssetUrl('/api/media/brand/1799999999999-Indira_Photography_logo.jpeg'), false);
+  assert.equal(isLegacyOpaqueLogoAssetUrl('/api/media/brand/1799999999999-new-logo.png'), false);
+  assert.equal(isLegacyOpaqueLogoAssetUrl('/logo.png'), false);
+  assert.equal(isLegacyOpaqueLogoAssetUrl('/OpenGraph.png'), false);
 });
 
-test('resolveBrandFaviconUrl skips legacy/OG icons, prioritizes Admin favicon/logo, and defaults to /logo.png', () => {
-  const resolved = resolveBrandFaviconUrl({
-    seoFavicon: '/favicon.ico',
-    brandFaviconUrl: '/icon.png',
+test('resolveBrandFaviconUrl skips legacy monochrome, legacy opaque JPEGs, and OG images, prioritizes new Admin uploads, and defaults to /logo.png', () => {
+  const fromLegacyProdDb = resolveBrandFaviconUrl({
+    seoFavicon: '/api/media/brand/1786446225171-Indira_Photography_logo.jpeg',
+    brandFaviconUrl: '/api/media/brand/1786446225171-Indira_Photography_logo.jpeg',
     brandLogoUrl: '/api/media/brand/1786446225171-Indira_Photography_logo.jpeg',
     updatedAt: '2026-09-28T14:23:48.812Z',
   });
-  assert.equal(resolved.type, 'image/jpeg');
-  assert.match(resolved.url, /^https:\/\/www\.indirathakur\.com\/api\/media\/brand\/1786446225171-Indira_Photography_logo\.jpeg\?v=/);
+  assert.deepEqual(fromLegacyProdDb, {
+    url: 'https://www.indirathakur.com/logo.png',
+    type: 'image/png',
+  });
+
+  const resolvedNewAdminLogo = resolveBrandFaviconUrl({
+    seoFavicon: '/favicon.ico',
+    brandFaviconUrl: '/icon.png',
+    brandLogoUrl: '/api/media/brand/1799999999999-custom-logo.png',
+    updatedAt: '2026-11-29T14:00:00.000Z',
+  });
+  assert.equal(resolvedNewAdminLogo.type, 'image/png');
+  assert.match(resolvedNewAdminLogo.url, /^https:\/\/www\.indirathakur\.com\/api\/media\/brand\/1799999999999-custom-logo\.png\?v=/);
 
   const brandFavPriority = resolveBrandFaviconUrl({
     seoFavicon: '',
@@ -221,10 +244,19 @@ test('capSeoKeywords deduplicates and caps keyword list length to keep head meta
   assert.equal(capSeoKeywords('', 12), undefined);
 });
 
-test('resolveBrandLogoDisplayUrl prioritizes Admin Panel logos, rejects /OpenGraph.png, and falls back to /logo.png', () => {
+test('resolveBrandLogoDisplayUrl skips legacy opaque JPEGs & /OpenGraph.png, prioritizes new Admin Panel logos, and falls back to /logo.png', () => {
   assert.equal(resolveBrandLogoDisplayUrl(null, ''), DEFAULT_LOGO_PATH);
   assert.equal(resolveBrandLogoDisplayUrl({ logo: { url: '' } }, ''), DEFAULT_LOGO_PATH);
   assert.equal(resolveBrandLogoDisplayUrl({ logoUrl: '/OpenGraph.png' }, ''), DEFAULT_LOGO_PATH);
+  // Exact production MongoDB legacy JPEG records fall back to transparent /logo.png
+  assert.equal(
+    resolveBrandLogoDisplayUrl(
+      { logo: { url: '/api/media/brand/1786446225171-Indira_Photography_logo.jpeg' } },
+      '/api/media/footer/logo/1786430147426-Indira_Photography_logo.jpeg'
+    ),
+    DEFAULT_LOGO_PATH
+  );
+  // New Admin Panel uploads still override /logo.png
   assert.equal(
     resolveBrandLogoDisplayUrl({ logoUrl: '/api/media/brand/admin-logo.png', logo: { url: '/api/media/brand/other.png' } }, ''),
     '/api/media/brand/admin-logo.png'
@@ -239,13 +271,18 @@ test('resolveBrandLogoDisplayUrl prioritizes Admin Panel logos, rejects /OpenGra
   );
 });
 
-test('getMetadataForPage defaults to /OpenGraph.png, ignores /logo.png, and honors custom OG overrides', () => {
+test('getMetadataForPage defaults to /OpenGraph.png, ignores /logo.png and legacy opaque logo JPEGs, and honors custom OG overrides', () => {
   const defaultMeta = getMetadataForPage('home');
   assert.equal((defaultMeta.openGraph?.images as any)?.[0]?.url, `https://www.indirathakur.com${DEFAULT_OG_IMAGE_PATH}`);
   assert.equal((defaultMeta.twitter?.images as any)?.[0]?.url, `https://www.indirathakur.com${DEFAULT_OG_IMAGE_PATH}`);
 
   const rejectLogoAsOg = getMetadataForPage('home', { ogImage: '/logo.png' });
   assert.equal((rejectLogoAsOg.openGraph?.images as any)?.[0]?.url, `https://www.indirathakur.com${DEFAULT_OG_IMAGE_PATH}`);
+
+  const rejectLegacyOpaqueAsOg = getMetadataForPage('home', {
+    ogImage: '/api/media/brand/1786446225171-Indira_Photography_logo.jpeg',
+  });
+  assert.equal((rejectLegacyOpaqueAsOg.openGraph?.images as any)?.[0]?.url, `https://www.indirathakur.com${DEFAULT_OG_IMAGE_PATH}`);
 
   const customMeta = getMetadataForPage('about', { ogImage: '/api/media/seo/custom-og.jpg' });
   assert.equal((customMeta.openGraph?.images as any)?.[0]?.url, 'https://www.indirathakur.com/api/media/seo/custom-og.jpg');
